@@ -1,17 +1,15 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
-from django.utils import timezone
 from django.views.generic import (
     CreateView, DeleteView, DetailView, ListView, UpdateView,
 )
 
 from .forms import CommentForm, PostForm, UserEditForm
 from .models import Category, Comment, Post
-from .utils import paginate
+from .utils import add_comment_count, filter_published, paginate
 
 User = get_user_model()
 
@@ -22,14 +20,8 @@ def get_posts(posts=None, published_only=True):
         posts = Post.objects.all()
     posts = posts.select_related('category', 'location', 'author')
     if published_only:
-        posts = posts.filter(
-            is_published=True,
-            category__is_published=True,
-            pub_date__lte=timezone.now(),
-        )
-    return posts.annotate(
-        comment_count=Count('comments')
-    ).order_by('-pub_date')
+        posts = filter_published(posts)
+    return add_comment_count(posts)
 
 
 class AuthorRequiredMixin(LoginRequiredMixin):
