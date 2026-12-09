@@ -11,10 +11,9 @@ from django.views.generic import (
 
 from .forms import CommentForm, PostForm, UserEditForm
 from .models import Category, Comment, Post
+from .utils import paginate
 
 User = get_user_model()
-
-POSTS_PER_PAGE = 10
 
 
 def get_posts(posts=None, published_only=True):
@@ -45,17 +44,24 @@ class AuthorRequiredMixin(LoginRequiredMixin):
         return super().dispatch(request, *args, **kwargs)
 
 
-class IndexView(ListView):
+class PaginatedPostsMixin:
+    """Кладёт в контекст страницу публикаций из paginate()."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['page_obj'] = paginate(self.object_list, self.request)
+        return context
+
+
+class IndexView(PaginatedPostsMixin, ListView):
     template_name = 'blog/index.html'
-    paginate_by = POSTS_PER_PAGE
 
     def get_queryset(self):
         return get_posts()
 
 
-class CategoryPostsView(ListView):
+class CategoryPostsView(PaginatedPostsMixin, ListView):
     template_name = 'blog/category.html'
-    paginate_by = POSTS_PER_PAGE
 
     def get_category(self):
         return get_object_or_404(
@@ -71,9 +77,8 @@ class CategoryPostsView(ListView):
         return context
 
 
-class ProfileView(ListView):
+class ProfileView(PaginatedPostsMixin, ListView):
     template_name = 'blog/profile.html'
-    paginate_by = POSTS_PER_PAGE
 
     def get_profile(self):
         return get_object_or_404(User, username=self.kwargs['username'])
