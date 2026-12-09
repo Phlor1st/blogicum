@@ -2,7 +2,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse, reverse_lazy
 from django.views.generic import (
     CreateView, DeleteView, DetailView, ListView, UpdateView,
 )
@@ -96,14 +95,18 @@ class EditProfileView(LoginRequiredMixin, UpdateView):
     def get_object(self, queryset=None):
         return self.request.user
 
-    def get_success_url(self):
-        return reverse('blog:profile', args=(self.request.user.username,))
+    def form_valid(self, form):
+        form.save()
+        return redirect('blog:profile', username=self.request.user.username)
 
 
 class RegistrationView(CreateView):
     form_class = UserCreationForm
     template_name = 'registration/registration_form.html'
-    success_url = reverse_lazy('login')
+
+    def form_valid(self, form):
+        form.save()
+        return redirect('login')
 
 
 class PostDetailView(DetailView):
@@ -132,11 +135,10 @@ class PostCreateView(LoginRequiredMixin, CreateView):
     template_name = 'blog/create.html'
 
     def form_valid(self, form):
-        form.instance.author = self.request.user
-        return super().form_valid(form)
-
-    def get_success_url(self):
-        return reverse('blog:profile', args=(self.request.user.username,))
+        post = form.save(commit=False)
+        post.author = self.request.user
+        post.save()
+        return redirect('blog:profile', username=self.request.user.username)
 
 
 class PostUpdateView(AuthorRequiredMixin, UpdateView):
@@ -145,15 +147,19 @@ class PostUpdateView(AuthorRequiredMixin, UpdateView):
     template_name = 'blog/create.html'
     pk_url_kwarg = 'post_id'
 
-    def get_success_url(self):
-        return reverse('blog:post_detail', args=(self.object.pk,))
+    def form_valid(self, form):
+        form.save()
+        return redirect('blog:post_detail', post_id=self.object.pk)
 
 
 class PostDeleteView(AuthorRequiredMixin, DeleteView):
     model = Post
     template_name = 'blog/create.html'
     pk_url_kwarg = 'post_id'
-    success_url = reverse_lazy('blog:index')
+
+    def form_valid(self, form):
+        self.object.delete()
+        return redirect('blog:index')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -180,8 +186,8 @@ class CommentMixin(LoginRequiredMixin):
             return redirect('blog:post_detail', post_id=kwargs['post_id'])
         return super().dispatch(request, *args, **kwargs)
 
-    def get_success_url(self):
-        return reverse('blog:post_detail', args=(self.kwargs['post_id'],))
+    def redirect_to_post(self):
+        return redirect('blog:post_detail', post_id=self.kwargs['post_id'])
 
 
 class CommentCreateView(LoginRequiredMixin, CreateView):
@@ -194,17 +200,23 @@ class CommentCreateView(LoginRequiredMixin, CreateView):
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
-        form.instance.author = self.request.user
-        form.instance.post = self.post_object
-        return super().form_valid(form)
-
-    def get_success_url(self):
-        return reverse('blog:post_detail', args=(self.post_object.pk,))
+        comment = form.save(commit=False)
+        comment.author = self.request.user
+        comment.post = self.post_object
+        comment.save()
+        return redirect('blog:post_detail', post_id=self.post_object.pk)
 
 
 class CommentUpdateView(CommentMixin, UpdateView):
     form_class = CommentForm
 
+    def form_valid(self, form):
+        form.save()
+        return self.redirect_to_post()
+
 
 class CommentDeleteView(CommentMixin, DeleteView):
-    pass
+
+    def form_valid(self, form):
+        self.object.delete()
+        return self.redirect_to_post()
